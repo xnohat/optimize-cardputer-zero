@@ -1,6 +1,6 @@
 # Optimize Cardputer Zero
 
-Bộ công cụ dạng menu giúp giải phóng RAM và CPU chạy nền trên **M5 CardputerZero** (Raspberry Pi Compute Module 0, RAM 512 MB), và cài bản **Claude Code** tiết kiệm bộ nhớ cùng terminal **ZeroTerm** và trình duyệt **ZeroBrowser**.
+Bộ công cụ dạng menu giúp giải phóng RAM và CPU chạy nền trên **M5 CardputerZero** (Raspberry Pi Compute Module 0, RAM 512 MB), và cài bản **Claude Code** tiết kiệm bộ nhớ cùng terminal **ZeroTerm**, trình duyệt **ZeroBrowser** và **vnimed**, bộ gõ tiếng Việt cho cả máy.
 
 English: [README.md](README.md)
 
@@ -16,10 +16,11 @@ English: [README.md](README.md)
 │   6  Terminal ZeroTerm                                     │
 │   7  Trình duyệt ZeroBrowser                               │
 │   8  Launcher có Alt+Tab chuyển app                        │
-│   9  Hoàn tác mọi tối ưu                                   │
-│  10  Sao lưu thiết lập hiện tại                            │
-│  11  Khởi động lại máy                                     │
-│  12  Ngôn ngữ (Language)                                   │
+│   9  Gõ tiếng Việt (vnimed)                                │
+│  10  Hoàn tác mọi tối ưu                                   │
+│  11  Sao lưu thiết lập hiện tại                            │
+│  12  Khởi động lại máy                                     │
+│  13  Ngôn ngữ (Language)                                   │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -134,6 +135,16 @@ Mục **Launcher có Alt+Tab chuyển app** thay launcher gốc bằng bản bui
 
 Launcher được build ngay trên máy bằng `scripts/device_launcher.sh` của repo đó, không cài thêm gói nào. Lần build đầu tải khoảng 440 MB và có thể mất hơn một tiếng, nên hãy cắm sạc. Cài xong launcher khởi động lại, ZeroTerm và menu sẽ đóng theo. **Trả lại launcher gốc** khôi phục chương trình và tài nguyên gốc từ bản sao lưu tạo ở lần cài đầu.
 
+## Gõ tiếng Việt (vnimed)
+
+Mục **Gõ tiếng Việt (vnimed)** cài, cập nhật hoặc gỡ [vnimed](https://github.com/xnohat/vnime), bộ gõ tiếng Việt (Telex hoặc VNI) dùng được ở khắp máy.
+
+- **Alt+Z** bật / tắt tiếng Việt. Khi bật, góc trên bên phải màn hình hiện ô đỏ **VN** (hoặc **VNI**); tắt thì không hiện gì.
+- **Alt+K** đổi giữa Telex và VNI.
+- **Ctrl+Alt+Backspace** dừng vnimed ngay, bàn phím trở lại như cũ.
+
+Chữ Việt hiện được trong ZeroTerm 0.1.9+ (kể cả Claude Code chạy trong đó), ZeroBrowser 0.1.8+ và launcher Alt+Tab, nên cài hoặc cập nhật thêm mấy mục này. App M5 khác không hiểu chữ Việt: tắt tiếng Việt trước khi dùng. Khi tắt, vnimed không đụng gì tới bàn phím. Hướng dẫn đầy đủ kèm bảng Telex, VNI: [README của vnime](https://github.com/xnohat/vnime/blob/main/README.vi.md).
+
 ## Dòng lệnh
 
 Mọi thứ trong menu đều có lệnh tương ứng, dùng cho script:
@@ -155,6 +166,8 @@ sudo ./cardputer-optimize.sh install-zerobrowser   # hoặc: install-zerobrowser
 sudo ./cardputer-optimize.sh remove-zerobrowser
 sudo ./cardputer-optimize.sh install-launcher      # build và cài launcher Alt+Tab
 sudo ./cardputer-optimize.sh remove-launcher       # trả lại launcher gốc
+sudo ./cardputer-optimize.sh install-vnimed        # gõ tiếng Việt (hoặc: install-vnimed /đường/dẫn/hoặc/link.deb)
+sudo ./cardputer-optimize.sh remove-vnimed
 ```
 
 Đặt `CARDPUTER_LANG` là `en`, `vi`, `zh`, `ko` hoặc `ja` để chọn ngôn ngữ cho một lần chạy, ví dụ `sudo CARDPUTER_LANG=vi ./cardputer-optimize.sh status`.
@@ -193,6 +206,7 @@ Trên máy khác, bộ công cụ sẽ cảnh báo trước. Thiết lập nào 
 | Muốn có lại desktop | `sudo ./cardputer-optimize.sh undo desktop`, rồi khởi động lại |
 | Claude Code báo `Not logged in` | Chạy `claude` rồi gõ `/login` |
 | Cài xong không thấy icon ZeroTerm | Lúc cài ZeroTerm đang mở nên launcher chưa được khởi động lại. Thoát ZeroTerm rồi chạy `systemctl --user restart APPLaunch` |
+| Cài vnimed xong có app không nhận phím | Tiếng Việt đang bật (ô đỏ VN góc trên phải) mà app đó không hỗ trợ. Bấm **Alt+Z** để tắt |
 | Cài xong không thấy icon ZeroBrowser | Lúc cài ZeroTerm hoặc ZeroBrowser đang mở nên launcher chưa được khởi động lại. Thoát app đó rồi chạy `systemctl --user restart APPLaunch` |
 | `apt install` kết thúc bằng `Unit packagekit.service is masked` | Không sao: tối ưu `services` đã tắt PackageKit nên apt báo không gọi được nó. Việc cài đặt vẫn thành công. Muốn hết báo lỗi: `sudo ./cardputer-optimize.sh undo services` |
 

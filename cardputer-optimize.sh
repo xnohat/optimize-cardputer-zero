@@ -8,7 +8,7 @@
 #
 # Every change is recorded under /var/lib/cardputer-optimize and can be undone.
 # Translations live in lang/<code>.sh; English is built in below.
-VERSION="1.4.0"
+VERSION="1.5.0"
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -24,6 +24,7 @@ RELEASE_URL="https://github.com/xnohat/optimize-cardputer-zero/releases/latest/d
 CLAUDE_ASSET="claude-code-linux-arm64.tar.gz"
 ZT_REPO="xnohat/zeroterm"
 ZB_REPO="xnohat/zerobrowser"
+VN_REPO="xnohat/vnime"
 LS_REPO="https://github.com/xnohat/cardputerzero-launcher.git"
 LS_BRANCH="feat/applaunch-alt-tab-app-switcher"
 USB_LAN_VENDOR=0fe6
@@ -211,6 +212,24 @@ EN[zb.missing]='ZeroBrowser is not installed.'
 EN[zb.launcher_later]='ZeroBrowser is open, so the launcher was not restarted (that would close it). Close ZeroBrowser, then run: systemctl --user restart APPLaunch  (or restart the device).'
 EN[zb.open_hint]='Open it from the launcher: find the ZeroBrowser icon and press Enter. ? shows all keys.'
 EN[main.ls]='Launcher with Alt+Tab app switcher'
+EN[main.vn]='Vietnamese typing (vnimed)'
+EN[vn.title]='Vietnamese typing (vnimed): %s'
+EN[vn.1]='Install or update Vietnamese typing'
+EN[vn.3]='Remove Vietnamese typing'
+EN[vn.4]='How do I use it?'
+EN[vn.about]='vnimed lets you type Vietnamese (Telex or VNI) everywhere on the device.\n\n - Alt+Z: Vietnamese on / off. A red VN (or VNI) tag shows in the top-right corner while it is on; nothing shows when it is off.\n - Alt+K: switch Telex <-> VNI.\n - Telex: aa=â aw=ă ee=ê oo=ô ow=ơ uw=ư dd=đ; s f r x j = sắc huyền hỏi ngã nặng; z removes the tone; ww gives a plain w.\n - VNI: 6=^ 7=horn 8=breve 9=đ; 1-5 tones; 0 removes the tone.\n - Ctrl+Alt+Backspace: emergency stop, the keyboard is given back as before.\n\nThe Vietnamese letters show in ZeroTerm 0.1.9+, ZeroBrowser 0.1.8+ and the Alt+Tab launcher. Other apps do not understand them: turn Vietnamese off (Alt+Z) before using those.\n\nMore: github.com/xnohat/vnime'
+EN[vn.src_prompt]='Path or web link of a vnimed .deb package.\nOnly install packages from someone you trust.'
+EN[vn.remove_q]='Remove Vietnamese typing (vnimed) from this device?'
+EN[vn.checking]='Checking the latest vnimed release...'
+EN[vn.no_asset]='The latest vnimed release has no package for this device.'
+EN[vn.arm64_only]='The published vnimed package is for 64-bit ARM only.'
+EN[vn.up_to_date]='vnimed %s is already the latest version.'
+EN[vn.not_deb]='That file is not a vnimed .deb package.'
+EN[vn.install_fail]='vnimed did not install. See the messages above.'
+EN[vn.installed]='vnimed %s installed and running.'
+EN[vn.removed]='vnimed removed. The keyboard works as before.'
+EN[vn.missing]='vnimed is not installed.'
+EN[vn.open_hint]='Press Alt+Z to turn Vietnamese on (a red VN tag appears top-right), Alt+Z again to turn it off. For the letters to show, also install or update ZeroTerm, ZeroBrowser and the Alt+Tab launcher from this menu.'
 EN[ls.title]='Launcher: %s'
 EN[ls.state_custom]='Alt+Tab build installed'
 EN[ls.state_stock]='original'
@@ -222,6 +241,7 @@ EN[ls.about]='This replaces the CardputerZero launcher with a build that can swi
  - Alt+Tab (press, then let go): list of running apps, from anywhere, also inside ZeroTerm.
  - Tab or arrows: choose.  Enter: switch.  Del: close that app.  Esc: hide the list.
  - Apps you switch away from are paused and continue exactly where they were.
+ - Vietnamese typing in its text fields (Alt+Z), and the letters typed with vnimed show here.
 
 The launcher is built on this device from github.com/xnohat/cardputerzero-launcher. The first build downloads about 440 MB and can take an hour or more; later builds are much faster. The original launcher is backed up and "Put the original launcher back" restores it.'
 EN[ls.build_q]='Build and install the Alt+Tab launcher?
@@ -821,6 +841,8 @@ status_text() {
   row "ZeroTerm" "${zv:-$(t st.not_installed)}"
   zv="$(deb_version zerobrowser)"
   row "ZeroBrowser" "${zv:-$(t st.not_installed)}"
+  zv="$(deb_version vnimed)"
+  row "vnimed" "${zv:-$(t st.not_installed)}"
   say "$(t st.opts)"
   for id in $TWEAKS; do
     st="$("${id}_state")"
@@ -1036,13 +1058,13 @@ measure_claude() {
   say "$(t cl.real_session)"
 }
 
-# ---------------------------------------------------- ZeroTerm, ZeroBrowser ---
-# Both are .deb packages published as GitHub releases. Each app has a text key
-# prefix: zt (zeroterm) and zb (zerobrowser). Text that is the same for both
-# lives under zt.
+# ------------------------------------------- ZeroTerm, ZeroBrowser, vnimed ---
+# All are .deb packages published as GitHub releases. Each app has a text key
+# prefix: zt (zeroterm), zb (zerobrowser) and vn (vnimed, the system-wide
+# Vietnamese input daemon). Text that is the same for all lives under zt.
 
-app_pkg()  { case "$1" in zt) echo zeroterm ;; zb) echo zerobrowser ;; esac; }
-app_repo() { case "$1" in zt) echo "$ZT_REPO" ;; zb) echo "$ZB_REPO" ;; esac; }
+app_pkg()  { case "$1" in zt) echo zeroterm ;; zb) echo zerobrowser ;; vn) echo vnimed ;; esac; }
+app_repo() { case "$1" in zt) echo "$ZT_REPO" ;; zb) echo "$ZB_REPO" ;; vn) echo "$VN_REPO" ;; esac; }
 
 # deb_version PKG: "0.1.0" when installed, empty otherwise
 deb_version() {
@@ -1135,7 +1157,7 @@ install_app() {
   log "install $pkg $ver"
   say ""
   say "$(t "$p.installed" "$ver")"
-  refresh_launcher
+  [ "$p" = vn ] || refresh_launcher     # vnimed is a service, not a launcher app
   say "$(t "$p.open_hint")"
 }
 
@@ -1148,7 +1170,7 @@ remove_app() {
   log "remove $pkg"
   say ""
   say "$(t "$p.removed")"
-  refresh_launcher
+  [ "$p" = vn ] || refresh_launcher
 }
 
 # ------------------------------------------------- Alt+Tab launcher build ---
@@ -1402,7 +1424,7 @@ ui_claude() {
   done
 }
 
-# ui_app zt|zb: install, update or remove ZeroTerm or ZeroBrowser
+# ui_app zt|zb|vn: install, update or remove ZeroTerm, ZeroBrowser or vnimed
 ui_app() {
   local p="$1" c src v
   while true; do
@@ -1458,8 +1480,8 @@ $(t main.reboot_needed)"
     [ "$UI_LANG" = en ] || lang_item="$lang_item (Language)"
     c="$(MENU_CANCEL="$(t btn.exit)" ui_menu "$text" \
       1 "$(t main.1)" 2 "$(t main.2)" 3 "$(t main.3)" 4 "$(t main.4)" 5 "$(t main.5)" \
-      6 "$(t main.zt)" 7 "$(t main.zb)" 8 "$(t main.ls)" 9 "$(t main.6)" 10 "$(t main.7)" \
-      11 "$(t main.8)" 12 "$lang_item")" || break
+      6 "$(t main.zt)" 7 "$(t main.zb)" 8 "$(t main.ls)" 9 "$(t main.vn)" 10 "$(t main.6)" \
+      11 "$(t main.7)" 12 "$(t main.8)" 13 "$lang_item")" || break
     case "$c" in
       1)  ui_status ;;
       2)  ui_quick ;;
@@ -1469,10 +1491,11 @@ $(t main.reboot_needed)"
       6)  ui_app zt ;;
       7)  ui_app zb ;;
       8)  ui_launcher ;;
-      9)  ui_undo_all ;;
-      10) ui_backup ;;
-      11) ui_reboot ;;
-      12) ui_language ;;
+      9)  ui_app vn ;;
+      10) ui_undo_all ;;
+      11) ui_backup ;;
+      12) ui_reboot ;;
+      13) ui_language ;;
     esac
   done
   clear
@@ -1512,6 +1535,10 @@ cardputer-optimize $VERSION
                                 build the launcher with the Alt+Tab app switcher on this device and
                                 install it (source: $LS_REPO, branch $LS_BRANCH)
   sudo $0 remove-launcher       put the original launcher back
+  sudo $0 install-vnimed [SRC]  install or update vnimed, Vietnamese typing for the whole device
+                                (Alt+Z on/off, Alt+K Telex/VNI; SRC = .deb path or URL;
+                                default: the latest release of github.com/$VN_REPO)
+  sudo $0 remove-vnimed
 
 Ids: $TWEAKS
 Language: CARDPUTER_LANG=en|vi|zh|ko|ja (default en; the menu remembers its own choice)
@@ -1565,6 +1592,8 @@ main() {
     remove-zerobrowser)  remove_app zb || rc=1 ;;
     install-launcher)    install_launcher || rc=1 ;;
     remove-launcher)     remove_launcher || rc=1 ;;
+    install-vnimed)      install_app vn "${1:-}" || rc=1 ;;
+    remove-vnimed)       remove_app vn || rc=1 ;;
     *) usage; exit 2 ;;
   esac
   exit $rc

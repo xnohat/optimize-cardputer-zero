@@ -1,6 +1,6 @@
 # Optimize Cardputer Zero
 
-A menu-driven toolkit that frees memory and background CPU on the **M5 CardputerZero** (Raspberry Pi Compute Module 0, 512 MB RAM), and installs a low-memory build of **Claude Code**, the **ZeroTerm** terminal and the **ZeroBrowser** web browser.
+A menu-driven toolkit that frees memory and background CPU on the **M5 CardputerZero** (Raspberry Pi Compute Module 0, 512 MB RAM), and installs a low-memory build of **Claude Code**, the **ZeroTerm** terminal, the **ZeroBrowser** web browser and **vnimed**, Vietnamese typing for the whole device.
 
 Tiếng Việt: [README.vi.md](README.vi.md)
 
@@ -16,10 +16,11 @@ Tiếng Việt: [README.vi.md](README.vi.md)
 │   6  ZeroTerm terminal                                     │
 │   7  ZeroBrowser web browser                               │
 │   8  Launcher with Alt+Tab app switcher                    │
-│   9  Undo all optimizations                                │
-│  10  Back up current settings                              │
-│  11  Restart the device                                    │
-│  12  Language                                              │
+│   9  Vietnamese typing (vnimed)                            │
+│  10  Undo all optimizations                                │
+│  11  Back up current settings                              │
+│  12  Restart the device                                    │
+│  13  Language                                              │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -134,6 +135,16 @@ The menu item **Launcher with Alt+Tab app switcher** replaces the stock launcher
 
 The launcher is built on the device itself by the repository's `scripts/device_launcher.sh`; no extra packages are installed. The first build downloads about 440 MB and can take an hour or more, so keep the device charged. Installing restarts the launcher, which closes ZeroTerm and the menu. **Put the original launcher back** restores the original program and resource files from the backup made at the first install.
 
+## Vietnamese typing (vnimed)
+
+The menu item **Vietnamese typing (vnimed)** installs, updates or removes [vnimed](https://github.com/xnohat/vnime), which lets you type Vietnamese (Telex or VNI) everywhere on the device.
+
+- **Alt+Z** turns Vietnamese on or off. While it is on, a red **VN** (or **VNI**) tag shows in the top-right corner of the screen; nothing shows when it is off.
+- **Alt+K** switches between Telex and VNI.
+- **Ctrl+Alt+Backspace** stops vnimed at once and gives the keyboard back as before.
+
+The letters show in ZeroTerm 0.1.9+ (including Claude Code running in it), ZeroBrowser 0.1.8+ and the Alt+Tab launcher, so install or update those too. Other M5 apps do not understand them: turn Vietnamese off before using them. While it is off, vnimed does not touch the keyboard. Full guide with Telex and VNI tables: [vnime README](https://github.com/xnohat/vnime#readme).
+
 ## Command line
 
 Everything in the menu is also available as a command, for scripts:
@@ -155,6 +166,8 @@ sudo ./cardputer-optimize.sh install-zerobrowser   # or: install-zerobrowser /pa
 sudo ./cardputer-optimize.sh remove-zerobrowser
 sudo ./cardputer-optimize.sh install-launcher      # build and install the Alt+Tab launcher
 sudo ./cardputer-optimize.sh remove-launcher       # put the original launcher back
+sudo ./cardputer-optimize.sh install-vnimed        # Vietnamese typing (or: install-vnimed /path/or/link.deb)
+sudo ./cardputer-optimize.sh remove-vnimed
 ```
 
 Set `CARDPUTER_LANG` to `en`, `vi`, `zh`, `ko` or `ja` to choose the language for one run, for example `sudo CARDPUTER_LANG=ja ./cardputer-optimize.sh status`.
@@ -195,6 +208,7 @@ On any other device the toolkit warns first. Settings that do not exist on a sys
 | I want the desktop back | `sudo ./cardputer-optimize.sh undo desktop`, then restart |
 | Claude Code says `Not logged in` | Start `claude`, then type `/login` |
 | ZeroTerm icon missing after installing | ZeroTerm was open, so the launcher was not restarted. Close ZeroTerm, then `systemctl --user restart APPLaunch` |
+| An app gets no keys after installing vnimed | Vietnamese is on (red VN tag top-right) and the app does not support it. Press **Alt+Z** to turn it off |
 | ZeroBrowser icon missing after installing | ZeroTerm or ZeroBrowser was open, so the launcher was not restarted. Close it, then `systemctl --user restart APPLaunch` |
 | `apt install` ends with `Unit packagekit.service is masked` | Harmless: the `services` optimization turned off PackageKit, which apt tries to notify. The install itself succeeded. To silence it: `sudo ./cardputer-optimize.sh undo services` |
 
