@@ -68,12 +68,13 @@ The screen driver on this device barely uses the graphics reservation, so most o
 | `gpu` | Lowers the graphics reservation from 128 MB to 32 MB | +94 MB RAM | None seen; screen, launcher and camera kept working | yes |
 | `swap` | Replaces the stock zram swap with zswap: compressed memory that moves the longest-idle data to a 1 GB swap file on the SD card | Big programs slow down instead of crashing; data in use stays in fast compressed memory | More SD card writes while memory is tight; needs 3 GB free | yes |
 | `wifi` (optional) | Turns off Wi-Fi power saving | No memory or CPU saved. Over SSH, removes the occasional key press delayed by about 100 ms | More battery use | no |
+| `reconnect` (optional) | Retries a dropped Wi-Fi association forever, and a 1-minute watchdog reconnects `wlan0` when the gateway stops answering | The device comes back on its own after a failed association instead of staying offline | One ping per minute; a reconnect takes a few seconds | no |
 | `services` | Stops `rpcbind`, `nfs-blkmap`, `packagekit` | About 40 MB at boot | No NFS, no desktop software store (`apt` still works) | no |
 | `usb` | Lets the idle USB network adapter sleep | USB interrupts drop from about 8000/s to 0 | If a network cable is not detected after plugging in, undo this | no |
 | `audio` | Larger audio buffer (5 ms → 43 ms) | Launcher + sound system CPU from about 14% to 4% of one core | Sounds play about 40 ms later | yes |
 | `desktop` | Turns off the Raspberry Pi desktop | +150 MB RAM | No desktop on HDMI; launcher, SSH and terminal keep working | no |
 
-**Quick optimize** turns on everything except `wifi` and `desktop`. It asks about `desktop` separately; `wifi` is only available from **Choose optimizations one by one**.
+**Quick optimize** turns on everything except `wifi`, `reconnect` and `desktop`. It asks about `desktop` separately; `wifi` and `reconnect` are only available from **Choose optimizations one by one**.
 
 Without the desktop there is no active login session, and the stock polkit rules only let an active session save new Wi-Fi networks (the launcher would show "Wi-Fi service unavailable"). So `desktop` also installs `/etc/polkit-1/rules.d/90-cardputer-optimize-wifi.rules`, which lets members of the `netdev` group scan, add and join Wi-Fi networks without one. Undo removes it.
 
@@ -82,6 +83,8 @@ Why zswap instead of zram: zram is compressed memory only. Once it is full, ever
 `swap` never touches early boot. It tells `rpi-swap` to set up no swap (`Mechanism=none`), and `cardputer-zswap.timer` turns on zswap and `/var/lib/cardputer-optimize/swapfile` 10 seconds after boot, once early boot is over. If that fails the device still boots, only without swap. To skip it, create an empty file named `no-zswap` on the SD card boot partition (readable from any computer). Undo brings back the stock zram swap after a reboot.
 
 Why `wifi` is optional: measured on one device, Wi-Fi power saving left the usual SSH delay unchanged (about 10 ms) and only caused occasional spikes up to 120 ms. Turning it off cut the worst case to 31 ms, but saves no memory or CPU and uses more battery.
+
+Why `reconnect` exists: on one CardputerZero the Wi-Fi link did not always come back after a drop. The previous boot's log showed `wlan0: Failed to initiate AP scan`, `Association request to the driver failed`, and then `CTRL-EVENT-SSID-TEMP-DISABLED ... reason=CONN_FAILED`; NetworkManager's default retry limit then left the device offline until it was reconnected by hand. With power saving off, `connection.autoconnect-retries 0` on the saved profile and this watchdog, a link that had been losing about 75% of its pings stayed at 0% loss and recovered from a forced reassociation on its own.
 
 Measured on one CardputerZero, with Claude Code open:
 

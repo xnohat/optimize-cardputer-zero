@@ -30,7 +30,7 @@ LS_BRANCH="feat/applaunch-alt-tab-app-switcher"
 USB_LAN_VENDOR=0fe6
 USB_LAN_PRODUCT=9900
 
-TWEAKS="gpu swap wifi services usb audio desktop"
+TWEAKS="gpu swap wifi reconnect services usb audio desktop"
 # wifi saves no memory or CPU and costs battery, so it stays opt-in
 RECOMMENDED="gpu swap services usb audio"
 LANGS="en vi zh ko ja"
@@ -64,6 +64,10 @@ EN[short.desktop]='Desktop off (+150MB)'
 EN[desc.gpu]='The system reserves 128 MB of the 512 MB for the graphics chip, but the screen driver on this device barely uses it. This lowers it to 32 MB so programs get the rest.\n\nTrade-off: none seen. Screen, launcher and camera kept working.\nNeeds a reboot.'
 EN[desc.swap]='When memory runs out, zswap squeezes idle data into compressed memory. When that fills up, it moves the data idle the longest to a 1 GB swap file on the SD card, so what you are using stays fast. Big programs slow down instead of crashing.\n\nThis replaces the stock zram swap, which sends new data straight to the card once it is full. It starts 10 s after boot, so a problem can never stop the device from starting. To skip it, put a file named no-zswap on the SD card boot partition.\n\nTrade-off: more SD card writes while memory is tight. Needs 3 GB free.\nNeeds a reboot.'
 EN[desc.wifi]='Wi-Fi naps between packets to save battery. Over SSH this now and then delays a key press by about 100 ms. This keeps Wi-Fi awake.\n\nIt saves no memory or CPU. Measured on one device: the usual delay stayed about 10 ms, the worst delay went from 120 ms to 31 ms.\n\nTrade-off: more battery use. Not part of Quick optimize.\nWorks immediately.'
+
+EN[title.reconnect]='Keep Wi-Fi reconnecting after a drop (optional)'
+EN[short.reconnect]='Wi-Fi auto-reconnect'
+EN[desc.reconnect]='NetworkManager gives up after a few failed association attempts. On this board the Wi-Fi chip (BCM43439) sometimes fails to associate right after a resume or a power blip, and without this the device stays offline until someone reconnects it by hand.\n\nThis does two things: it sets the saved Wi-Fi profile to retry forever, and it adds a one-minute watchdog that pings the default gateway twice (2 s apart) and reconnects wlan0 if both fail, restarting NetworkManager as a last resort.\n\nTrade-off: one ping per minute, and a reconnect takes a few seconds. Not part of Quick optimize.\nWorks immediately.'
 EN[desc.services]='Stops the network file sharing helpers (rpcbind, nfs-blkmap) and the graphical software updater (packagekit, about 40 MB at boot).\n\nTrade-off: NFS shares and the desktop software store stop working. apt still works.\nWorks immediately.'
 EN[desc.usb]='The USB network adapter stays awake even with no cable, which interrupts the processor about 8000 times a second. This lets it sleep while idle.\n\nTrade-off: other USB devices are not affected. If a network cable is not detected after plugging it in, undo this.\nWorks immediately.'
 EN[desc.audio]='The launcher keeps a sound channel open all the time, waking the sound system 200 times a second. A larger buffer cuts that background work to about a quarter.\n\nTrade-off: sounds play about 40 ms later (key clicks, games).\nNeeds a reboot.'
@@ -590,6 +594,88 @@ wifi_undo() {
   rm -f "$wifi_file"
   iw="$(iw_bin)"
   if [ -n "$iw" ]; then "$iw" dev wlan0 set power_save on 2>/dev/null || true; fi
+}
+
+# --- reconnect
+# NetworkManager stops retrying after a handful of failed association attempts.
+# The BCM43439 on this board sometimes misses the first association after a
+# resume or a power blip, so the device can stay offline until it is poked by
+# hand. Two independent things cause that: the retry limit and the lack of any
+# recovery once NetworkManager has given up. This tweak removes both.
+reconnect_wd=/usr/local/bin/$TAG-wifi-watchdog
+reconnect_unit=/etc/systemd/system/$TAG-wifi-watchdog
+reconnect_con() {
+  local con
+  con="$(nmcli -t -f NAME,TYPE,DEVICE con show 2>/dev/null |
+    awk -F: '$2=="802-11-wireless" && $3=="wlan0" {print $1; exit}')"
+  # No active Wi-Fi right now: still harden the saved profile that will be used.
+  [ -n "$con" ] || con="$(nmcli -t -f NAME,TYPE con show 2>/dev/null |
+    awk -F: '$2=="802-11-wireless" {print $1; exit}')"
+  printf '%s' "$con"
+}
+reconnect_state() {
+  have nmcli || { echo na; return; }
+  [ -e /sys/class/net/wlan0 ] || { echo na; return; }
+  if systemctl is-enabled -q "$TAG-wifi-watchdog.timer" 2>/dev/null; then echo on; else echo off; fi
+}
+reconnect_apply() {
+  local con
+  con="$(reconnect_con)"
+  if [ -n "$con" ]; then
+    remember reconnect.con "$con"
+    remember reconnect.retries "$(nmcli -g connection.autoconnect-retries con show "$con" 2>/dev/null || true)"
+    nmcli con mod "$con" connection.autoconnect yes connection.autoconnect-retries 0 >/dev/null 2>&1 || true
+  fi
+  cat > "$reconnect_wd" <<'WDEOS'
+#!/bin/sh
+# Written by cardputer-optimize. Reconnect Wi-Fi when the gateway stops
+# answering: two probes 2 s apart, so a single lost ping is not enough.
+GW=$(ip route | awk '/^default/ {print $3; exit}')
+[ -n "$GW" ] || exit 0
+ping -c1 -W2 "$GW" >/dev/null 2>&1 && exit 0
+sleep 2
+ping -c1 -W2 "$GW" >/dev/null 2>&1 && exit 0
+logger -t cardputer-optimize "Wi-Fi watchdog: $GW unreachable, reconnecting wlan0"
+nmcli device disconnect wlan0 >/dev/null 2>&1
+sleep 2
+nmcli device connect wlan0 >/dev/null 2>&1 || systemctl restart NetworkManager
+WDEOS
+  chmod +x "$reconnect_wd"
+  cat > "$reconnect_unit.service" <<'WDEOS'
+[Unit]
+Description=cardputer-optimize Wi-Fi watchdog
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/90-cardputer-optimize-wifi-watchdog
+WDEOS
+  cat > "$reconnect_unit.timer" <<'WDEOS'
+[Unit]
+Description=Run the cardputer-optimize Wi-Fi watchdog every minute
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=60
+
+[Install]
+WantedBy=timers.target
+WDEOS
+  systemctl daemon-reload
+  systemctl enable --now "$TAG-wifi-watchdog.timer" >/dev/null 2>&1
+}
+reconnect_undo() {
+  local con retries
+  systemctl disable --now "$TAG-wifi-watchdog.timer" >/dev/null 2>&1 || true
+  rm -f "$reconnect_unit.service" "$reconnect_unit.timer" "$reconnect_wd"
+  systemctl daemon-reload
+  con="$(recall reconnect.con)"
+  retries="$(recall reconnect.retries)"
+  if [ -n "$con" ] && [ -n "$retries" ]; then
+    nmcli con mod "$con" connection.autoconnect-retries "$retries" >/dev/null 2>&1 || true
+  fi
+  forget reconnect.con
+  forget reconnect.retries
 }
 
 # --- services
@@ -1513,7 +1599,7 @@ cardputer-optimize $VERSION
   sudo $0 status                show memory, Claude Code and what is on
   sudo $0 list                  list the optimizations and their ids
   sudo $0 apply recommended     turn on the recommended set ($RECOMMENDED)
-  sudo $0 apply all             everything, including 'wifi' and 'desktop'
+  sudo $0 apply all             everything, including 'wifi', 'reconnect' and 'desktop'
   sudo $0 apply ID [ID...]      turn on specific ones
   sudo $0 undo all              put the original settings back
   sudo $0 undo ID [ID...]       undo specific ones
